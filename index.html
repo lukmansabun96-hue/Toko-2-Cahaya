@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sistem Toko 2 Cahaya 2026</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { touch-action: pan-x pan-y; }
+        .sidebar-transition { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .glass-effect { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); }
+        .dropdown-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-in-out; }
+        .dropdown-active .dropdown-content { max-height: 1000px; }
+        .dropdown-active .chevron { transform: rotate(180deg); }
+        @keyframes pop-in { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .animate-pop { animation: pop-in 0.3s ease-out forwards; }
+        .stat-card { background: white; padding: 1.25rem; border-radius: 1.5rem; border: 1px solid #e2e8f0; cursor: pointer; transition: all 0.2s; }
+        
+        /* Canvas Fix: Prevent scrolling while signing */
+        #sig-canvas { border: 2px dashed #cbd5e1; background: #f8fafc; cursor: crosshair; touch-action: none; }
+        
+        #receipt-area { display: none; }
+        @media print {
+            body * { visibility: hidden; }
+            #receipt-area, #receipt-area * { visibility: visible; }
+            #receipt-area { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800" onload="initApp()" onclick="handleGlobalClick(event)">
+
+    <div id="receipt-area" class="p-10 bg-white font-mono text-xs"></div>
+
+    <div id="modal-success" class="fixed inset-0 z-[300] bg-black/80 hidden flex items-center justify-center p-6">
+        <div class="bg-white rounded-[3rem] p-10 text-center animate-pop max-w-xs w-full">
+            <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fas fa-check text-4xl"></i>
+            </div>
+            <p class="font-black text-slate-800 uppercase italic text-sm">Data Berhasil Disimpan</p>
+        </div>
+    </div>
+
+    <header class="sticky top-0 glass-effect z-30 border-b border-slate-200">
+        <div class="px-5 h-20 flex items-center justify-between">
+            <button onclick="toggleSidebar(event)" class="w-12 h-12 flex items-center justify-center rounded-full bg-slate-100 text-slate-600 shadow-inner"><i class="fas fa-bars-staggered"></i></button>
+            <h1 class="font-black text-slate-800 text-[11px] italic tracking-tighter uppercase leading-none text-center">DASHBOARD LAPORAN KEUANGAN TOKO 2 CAHAYA</h1>
+            <div class="w-12"></div>
+        </div>
+    </header>
+
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-white shadow-2xl z-50 transform -translate-x-full sidebar-transition border-r border-slate-100">
+        <div class="p-8 border-b">
+            <p class="font-black text-slate-800 uppercase text-sm leading-none tracking-tighter">TOKO 2 CAHAYA</p>
+            <p class="text-[9px] text-blue-600 font-bold uppercase tracking-widest mt-1">Sidoarjo 2026</p>
+        </div>
+        <nav class="p-5 space-y-2 overflow-y-auto h-[calc(100vh-120px)] text-[11px]">
+            <a href="#" onclick="showSection('dashboard')" class="flex items-center p-4 rounded-2xl hover:bg-blue-50 transition border border-transparent"><i class="fas fa-chart-line text-blue-500 w-8 text-xl"></i><p class="font-bold text-slate-700">Dashboard Statistik</p></a>
+            <a href="#" onclick="showSection('input-penjualan')" class="flex items-center p-4 rounded-2xl hover:bg-green-50 transition border border-transparent"><i class="fas fa-shopping-cart text-green-600 w-8 text-xl"></i><p class="font-bold text-slate-700">Input Penjualan</p></a>
+            <div class="dropdown-container">
+                <button onclick="toggleDropdown(this, event)" class="w-full flex items-center p-4 rounded-2xl hover:bg-blue-50 transition text-left">
+                    <i class="fas fa-boxes-stacked text-blue-500 w-8 text-xl"></i><p class="flex-1 font-bold text-slate-700">Database Produk</p><i class="fas fa-chevron-down text-[9px] text-slate-400 chevron transition"></i>
+                </button>
+                <div class="dropdown-content pl-12 space-y-1">
+                    <a href="#" onclick="showSection('produk-botol')" class="block py-3 text-slate-600 font-bold hover:text-blue-600 transition italic text-[10px]">Produk Botol</a>
+                    <a href="#" onclick="showSection('produk-toples')" class="block py-3 text-slate-600 font-bold hover:text-blue-600 transition italic text-[10px]">Produk Toples</a>
+                    <a href="#" onclick="showSection('produk-plastik')" class="block py-3 text-slate-600 font-bold hover:text-blue-600 transition italic text-[10px]">Produk Plastik</a>
+                    <a href="#" onclick="showSection('produk-lain')" class="block py-3 text-slate-600 font-bold hover:text-blue-600 transition italic text-[10px]">Produk Lain-Lain</a>
+                </div>
+            </div>
+            <a href="#" onclick="showSection('laporan-keuangan')" class="flex items-center p-4 rounded-2xl hover:bg-purple-50 transition border border-transparent"><i class="fas fa-file-invoice-dollar text-purple-600 w-8 text-xl"></i><p class="font-bold text-slate-700">Laporan Keuangan</p></a>
+            <a href="#" onclick="showSection('laporan-bulanan')" class="flex items-center p-4 rounded-2xl hover:bg-amber-50 transition border border-transparent"><i class="fas fa-calendar-check text-amber-500 w-8 text-xl"></i><p class="font-bold text-slate-700">Laporan Bulanan</p></a>
+        </nav>
+    </aside>
+
+    <main class="p-6 max-w-4xl mx-auto pb-24 space-y-8">
+        <div id="section-dashboard" class="space-y-8 animate-pop">
+            <h2 class="text-2xl font-black text-slate-800 uppercase italic border-l-8 border-blue-600 pl-6 tracking-tighter">Dashboard Analistik</h2>
+            <div id="dashboard-stats-container" class="grid grid-cols-1 gap-6"></div>
+        </div>
+
+        <div id="section-template" class="hidden space-y-6 animate-pop">
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <h2 id="title-section" class="text-2xl font-black text-slate-800 uppercase italic tracking-tighter border-l-8 border-slate-300 pl-6">Menu</h2>
+                    <button id="top-fab" onclick="handleFabClick()" class="w-10 h-10 bg-blue-600 text-white rounded-full shadow-lg flex items-center justify-center hover:scale-110 transition active:scale-90"><i class="fas fa-plus text-xs"></i></button>
+                </div>
+                <button onclick="exportDataToExcel()" class="w-full sm:w-auto bg-white border-2 border-slate-100 px-6 py-4 rounded-2xl text-[11px] font-black uppercase flex items-center justify-center gap-3 shadow-sm hover:border-blue-500 transition"><i class="fas fa-file-export"></i> Ekspor File</button>
+            </div>
+            <div class="relative">
+                <input type="text" id="search-input" onfocus="this.value=''" oninput="filterList()" placeholder="Cari data..." class="w-full px-8 py-5 rounded-[2rem] bg-white border-2 border-slate-100 font-bold text-xs outline-none focus:ring-4 focus:ring-blue-100 shadow-lg transition">
+                <i class="fas fa-search absolute right-8 top-1/2 -translate-y-1/2 text-slate-300 text-lg"></i>
+            </div>
+            <div id="table-container" class="space-y-4"></div>
+        </div>
+    </main>
+
+    <div id="modal-db" class="fixed inset-0 z-[100] bg-black/70 hidden flex items-center justify-center p-4 sm:p-6" onclick="closeModal('modal-db')">
+        <form id="main-form" onsubmit="event.preventDefault(); handleSaveData();" class="bg-white w-full max-w-3xl rounded-[3rem] max-h-[90vh] overflow-y-auto p-10 animate-slide-up shadow-2xl relative scrollbar-hide" onclick="event.stopPropagation()">
+            <button type="button" onclick="closeModal('modal-db')" class="absolute top-8 right-8 w-10 h-10 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center"><i class="fas fa-times"></i></button>
+            <h3 id="modal-title" class="font-black text-slate-800 uppercase italic mb-8 text-xl tracking-tighter text-center">Formulir Input</h3>
+            <input type="hidden" id="edit-id">
+            <div id="form-content" class="grid grid-cols-1 sm:grid-cols-2 gap-5"></div>
+            <button type="submit" class="w-full py-6 bg-blue-600 text-white rounded-[2rem] font-black uppercase shadow-2xl mt-10 tracking-widest hover:bg-blue-700 transition">Simpan Data</button>
+        </form>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCqJWtdQn4evGlG7pJly7uNB98xOB-5pAA",
+            authDomain: "pac-sukodono-database.firebaseapp.com",
+            projectId: "pac-sukodono-database",
+            storageBucket: "pac-sukodono-database.firebasestorage.app",
+            messagingSenderId: "919821868012",
+            appId: "1:919821868012:web:f7b1af08f40fd1541e7ec9"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let dataStore = [];
+        let currentMenu = 'dashboard';
+        const currentUser = "admin_toko";
+
+        function formatRp(v) { return "Rp " + (parseInt(v) || 0).toLocaleString('id-ID'); }
+        function toSentenceCase(str) { if (!str) return ""; return str.toLowerCase().replace(/(^\w|\s\w)/g, m => m.toUpperCase()); }
+
+        function initApp() { 
+            db.collection("toko2cahaya_data").onSnapshot(snap => {
+                dataStore = snap.docs.map(doc => ({id: doc.id, ...doc.data()}));
+                if(currentMenu === 'dashboard') updateDashboard();
+                filterList();
+            });
+            showSection('dashboard'); 
+        }
+
+        function updateDashboard() {
+            const getC = (m) => dataStore.filter(d => d.menu === m).length;
+            const totalLaba = dataStore.filter(d => d.menu === 'input-penjualan').reduce((a, b) => a + (parseInt(b.laba) || 0), 0);
+            const totalKeluar = dataStore.filter(d => d.menu === 'laporan-keuangan').reduce((a, b) => a + (parseInt(b.pengeluaran) || 0), 0);
+            const totalSaldoFinal = totalLaba - totalKeluar;
+            
+            const listPenjualan = dataStore.filter(d => d.menu === 'input-penjualan');
+            let summaryProduk = {};
+            listPenjualan.forEach(p => {
+                const key = p.nama_produk_asli;
+                if(!summaryProduk[key]) summaryProduk[key] = { grosir: 0, ecer: 0 };
+                if(p.tipe === 'Grosir') summaryProduk[key].grosir += parseInt(p.jumlah);
+                else summaryProduk[key].ecer += parseInt(p.jumlah);
+            });
+            let tableTerjualHTML = Object.keys(summaryProduk).map(nama => `
+                <tr class="border-b border-slate-100"><td class="py-2 text-[9px] font-bold uppercase">${nama}</td><td class="py-2 text-[9px] text-right font-black text-blue-600">${summaryProduk[nama].grosir} Ball ${summaryProduk[nama].ecer} Pack</td></tr>
+            `).join('');
+
+            document.getElementById('dashboard-stats-container').innerHTML = `
+                <div class="stat-card bg-slate-900 text-white border-none shadow-xl">
+                    <p class="text-[9px] font-black uppercase opacity-60 tracking-widest mb-4">Ringkasan Laporan Keuangan</p>
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div class="border-l-2 border-green-500 pl-3"><p class="text-[8px] uppercase opacity-60">Laba</p><p class="text-lg font-black text-green-400">${formatRp(totalLaba)}</p></div>
+                        <div class="border-l-2 border-rose-500 pl-3"><p class="text-[8px] uppercase opacity-60">Pengeluaran</p><p class="text-lg font-black text-rose-400">${formatRp(totalKeluar)}</p></div>
+                    </div>
+                    <div class="pt-4 border-t border-white/10 flex justify-between items-center"><p class="text-[9px] font-black uppercase opacity-60">Total Saldo</p><p class="text-lg font-black text-blue-400">${formatRp(totalSaldoFinal)}</p></div>
+                </div>
+                <div class="stat-card">
+                    <h4 class="font-black text-slate-800 uppercase italic border-b pb-2 mb-3 text-[10px] tracking-tighter">Jumlah Varian Produk Terdaftar</h4>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div onclick="showSection('produk-botol')" class="p-3 bg-slate-50 rounded-xl"><p class="text-[7px] font-black uppercase text-slate-400">Botol</p><p class="text-base font-black text-blue-600">${getC('produk-botol')}</p></div>
+                        <div onclick="showSection('produk-toples')" class="p-3 bg-slate-50 rounded-xl"><p class="text-[7px] font-black uppercase text-slate-400">Toples</p><p class="text-base font-black text-blue-600">${getC('produk-toples')}</p></div>
+                        <div onclick="showSection('produk-plastik')" class="p-3 bg-slate-50 rounded-xl"><p class="text-[7px] font-black uppercase text-slate-400">Plastik</p><p class="text-base font-black text-blue-600">${getC('produk-plastik')}</p></div>
+                        <div onclick="showSection('produk-lain')" class="p-3 bg-slate-50 rounded-xl"><p class="text-[7px] font-black uppercase text-slate-400">Lainnya</p><p class="text-base font-black text-blue-600">${getC('produk-lain')}</p></div>
+                    </div>
+                </div>
+                <div onclick="showSection('input-penjualan')" class="stat-card">
+                    <h4 class="font-black text-slate-800 uppercase italic mb-3 text-[11px] tracking-tighter">Rincian Barang Terjual</h4>
+                    <div class="overflow-x-auto"><table class="w-full"><tbody>${tableTerjualHTML || '<tr><td class="text-center text-[9px] text-slate-300 py-4">Kosong</td></tr>'}</tbody></table></div>
+                </div>
+            `;
+        }
+
+        function generateForm(menu, data = null) {
+            const ct = document.getElementById('form-content'); ct.innerHTML = '';
+            if (menu === 'input-penjualan') {
+                ct.innerHTML = `
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Tanggal Transaksi*</p><input type="date" id="f-tanggal" required value="${data?.tanggal || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Nama Pembeli*</p><input type="text" id="f-nama_pembeli" required value="${data?.nama_pembeli || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Jenis Produk*</p>
+                        <select id="f-jenis_produk" required onchange="updateProductList()" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none">
+                            <option value="">Pilih Jenis</option><option value="produk-botol">Botol</option><option value="produk-toples">Toples</option><option value="produk-plastik">Plastik</option><option value="produk-lain">Lainnya</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Pilih Nama Produk*</p><select id="f-id_produk" required onchange="autoCalcPrice()" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"><option value="">Pilih Jenis Dahulu</option></select></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Kategori Penjualan*</p><select id="f-tipe" required onchange="autoCalcPrice()" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"><option value="Eceran">Eceran</option><option value="Grosir">Grosir</option></select></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Jumlah Pembelian*</p><input type="number" id="f-jumlah" required value="${data?.jumlah || ''}" oninput="autoCalcPrice()" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Total Harga Jual</p><input type="number" id="f-total_harga" readonly value="${data?.total_harga || '0'}" class="w-full p-5 bg-blue-50 text-blue-700 rounded-2xl text-xs font-black outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Laba Bersih Transaksi</p><input type="number" id="f-laba" readonly value="${data?.laba || '0'}" class="w-full p-5 bg-green-50 text-green-700 rounded-2xl text-xs font-black outline-none"></div>
+                    <div class="space-y-1 col-span-1 sm:col-span-2"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Tanda Tangan Admin*</p>
+                        <canvas id="sig-canvas" width="400" height="150" class="w-full rounded-2xl"></canvas>
+                        <button type="button" onclick="clearCanvas()" class="mt-2 text-[8px] font-bold text-rose-500 uppercase">Hapus Tanda Tangan</button>
+                    </div>
+                    <div class="space-y-1 col-span-1 sm:col-span-2"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Nama Admin Toko (Di bawah TTD)*</p><input type="text" id="f-nama_admin_resi" required value="${data?.nama_admin_resi || ''}" placeholder="Ketik nama admin..." class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none border-2 border-blue-100 focus:border-blue-500 transition"></div>
+                    <input type="hidden" id="f-signature_data">
+                    <input type="hidden" id="f-harga_pabrik_ref">
+                `;
+                initSignature();
+                if(data?.signature_data) { const canvas = document.getElementById('sig-canvas'); const ctx = canvas.getContext('2d'); const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0); img.src = data.signature_data; }
+                if(data?.jenis_produk) { document.getElementById('f-jenis_produk').value = data.jenis_produk; updateProductList(data.id_produk); }
+            } else if (menu === 'laporan-keuangan') {
+                ct.innerHTML = `
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Tanggal Laporan*</p><input type="date" id="f-tanggal" required value="${data?.tanggal || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Jumlah Pengeluaran Toko*</p><input type="number" id="f-pengeluaran" value="${data?.pengeluaran || '0'}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1 col-span-1 sm:col-span-2"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Keterangan Pengeluaran Lengkap*</p><textarea id="f-keterangan" required class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none h-24">${data?.keterangan || ''}</textarea></div>
+                `;
+            } else if (['produk-botol', 'produk-toples', 'produk-plastik', 'produk-lain'].includes(menu)) {
+                ct.innerHTML = `
+                    <div class="col-span-1 sm:col-span-2 space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Nama Produk Lengkap*</p><input type="text" id="f-nama_produk" required value="${data?.nama_produk || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Harga Pabrik Grosir*</p><input type="number" id="f-harga_pabrik_grosir" required value="${data?.harga_pabrik_grosir || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Harga Pabrik Eceran*</p><input type="number" id="f-harga_pabrik_ecer" required value="${data?.harga_pabrik_ecer || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Harga Jual Grosir*</p><input type="number" id="f-harga_grosir" required value="${data?.harga_grosir || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                    <div class="space-y-1"><p class="text-[8px] font-black text-slate-400 uppercase ml-4 mb-1">Harga Jual Eceran*</p><input type="number" id="f-harga_ecer" required value="${data?.harga_ecer || ''}" class="w-full p-5 bg-slate-100 rounded-2xl text-xs font-bold outline-none"></div>
+                `;
+            }
+        }
+
+        function initSignature() {
+            const canvas = document.getElementById('sig-canvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let drawing = false;
+            const start = (e) => { 
+                drawing = true; 
+                ctx.beginPath();
+                const pos = getPos(e);
+                ctx.moveTo(pos.x, pos.y);
+            };
+            const stop = () => { drawing = false; document.getElementById('f-signature_data').value = canvas.toDataURL(); };
+            const draw = (e) => {
+                if(!drawing) return;
+                const pos = getPos(e);
+                ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a';
+                ctx.lineTo(pos.x, pos.y); ctx.stroke();
+            };
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+                const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            };
+            canvas.addEventListener('mousedown', start); canvas.addEventListener('touchstart', start, {passive: false});
+            canvas.addEventListener('mousemove', draw); canvas.addEventListener('touchmove', draw, {passive: false});
+            window.addEventListener('mouseup', stop); window.addEventListener('touchend', stop);
+        }
+        function clearCanvas() { const canvas = document.getElementById('sig-canvas'); canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height); document.getElementById('f-signature_data').value = ''; }
+
+        function updateProductList(selectedId = null) {
+            const jenis = document.getElementById('f-jenis_produk').value;
+            const selectProd = document.getElementById('f-id_produk');
+            if(!jenis) { selectProd.innerHTML = '<option value="">Pilih Jenis Dahulu</option>'; return; }
+            const filtered = dataStore.filter(d => d.menu === jenis);
+            selectProd.innerHTML = filtered.map(p => `<option value="${p.id}" ${selectedId === p.id ? 'selected' : ''}>${p.nama_produk}</option>`).join('');
+            autoCalcPrice();
+        }
+
+        function autoCalcPrice() {
+            const idProd = document.getElementById('f-id_produk').value;
+            const tipe = document.getElementById('f-tipe').value;
+            const jumlah = parseInt(document.getElementById('f-jumlah').value) || 0;
+            const prod = dataStore.find(p => p.id === idProd);
+            if (prod) {
+                const hp = (tipe === 'Grosir') ? parseInt(prod.harga_pabrik_grosir) : parseInt(prod.harga_pabrik_ecer);
+                const hj = (tipe === 'Grosir') ? parseInt(prod.harga_grosir) : parseInt(prod.harga_ecer);
+                document.getElementById('f-harga_pabrik_ref').value = hp;
+                document.getElementById('f-total_harga').value = hj * jumlah;
+                document.getElementById('f-laba').value = (hj - hp) * jumlah;
+            }
+        }
+
+        async function handleSaveData() {
+            const id = document.getElementById('edit-id').value;
+            const now = new Date();
+            const payload = { menu: currentMenu, timestamp: now.toLocaleString('id-ID'), hari: now.toLocaleDateString('id-ID', { weekday: 'long' }), jam: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), admin: currentUser };
+            document.querySelectorAll('#form-content input, #form-content select, #form-content textarea').forEach(el => { if(el.id.startsWith('f-')) payload[el.id.replace('f-', '')] = el.value; });
+            if(currentMenu === 'input-penjualan') {
+                const prod = dataStore.find(p => p.id === payload.id_produk);
+                payload.nama_produk_asli = prod?.nama_produk || 'Produk';
+                payload.harga_jual_ref = (payload.tipe === 'Grosir') ? prod.harga_grosir : prod.harga_ecer;
+            }
+            if(id) { await db.collection("toko2cahaya_data").doc(id).update(payload); }
+            else { await db.collection("toko2cahaya_data").add(payload); }
+            document.getElementById('modal-success').classList.remove('hidden');
+            setTimeout(() => { document.getElementById('modal-success').classList.add('hidden'); closeModal('modal-db'); }, 1200);
+        }
+
+        function generateResi(id) {
+            const d = dataStore.find(x => x.id === id);
+            const area = document.getElementById('receipt-area');
+            area.innerHTML = `
+                <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px;">
+                    <h1 style="font-size: 20px; font-weight: bold; margin: 0;">TOKO 2 CAHAYA</h1>
+                    <p style="font-size: 9px; font-style: italic; margin: 4px 0;">melayani kebutuhan botol / toples plastik jumlah besar maupun eceran</p>
+                    <p style="font-size: 8px; margin: 0;">${d.hari}, ${d.tanggal} | ${d.jam}</p>
+                </div>
+                <div style="margin-bottom: 15px;"><p><strong>PEMBELI:</strong> ${d.nama_pembeli}</p></div>
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
+                    <tr style="border-bottom: 1px solid #000;"><th style="text-align: left;">Nama Produk</th><th style="text-align: center;">Jumlah</th><th style="text-align: right;">Harga Satuan</th><th style="text-align: right;">Total Harga</th></tr>
+                    <tr><td style="padding: 5px 0;">${d.nama_produk_asli}</td><td style="text-align: center;">${d.jumlah}</td><td style="text-align: right;">${formatRp(d.harga_jual_ref)}</td><td style="text-align: right;">${formatRp(d.total_harga)}</td></tr>
+                </table>
+                <div style="text-align: right; margin-bottom: 20px;">
+                    <p style="font-weight: bold;">TOTAL BAYAR: ${formatRp(d.total_harga)}</p>
+                    <div style="display: inline-block; border: 2px solid #16a34a; color: #16a34a; padding: 5px 15px; font-weight: bold; margin-top: 10px;">LUNAS</div>
+                </div>
+                <div style="display: flex; justify-content: flex-end; text-align: center;">
+                    <div style="width: 150px;">
+                        <p>Hormat Kami,</p>
+                        ${d.signature_data ? `<img src="${d.signature_data}" style="width: 100px; height: auto; margin: 5px auto;">` : '<div style="height: 50px;"></div>'}
+                        <p style="border-top: 1px solid #000; font-weight: bold; padding-top: 5px;">${d.nama_admin_resi || 'Admin Toko'}</p>
+                    </div>
+                </div>
+                <div style="margin-top: 40px; font-size: 8px;"><p>helpdesk admin toko 0895322628956</p></div>
+            `;
+            window.print();
+        }
+
+        function filterList() {
+            const ct = document.getElementById('table-container');
+            const term = document.getElementById('search-input').value.toLowerCase();
+            if(currentMenu === 'laporan-bulanan') { renderLaporanBulanan(); return; }
+            let fil = dataStore.filter(d => d.menu === currentMenu || (currentMenu === 'laporan-keuangan' && ['input-penjualan', 'laporan-keuangan'].includes(d.menu)));
+            fil = fil.filter(d => (d.nama_produk_asli?.toLowerCase().includes(term) || d.nama_pembeli?.toLowerCase().includes(term) || d.nama_produk?.toLowerCase().includes(term)));
+            ct.innerHTML = fil.length ? '' : '<div class="p-10 text-center opacity-20 italic">Kosong</div>';
+            fil.forEach(d => {
+                let info = "";
+                let actionBtn = `<button onclick="editData('${d.id}')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-blue-50 transition"><i class="fas fa-edit text-[10px]"></i></button><button onclick="deleteData('${d.id}')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-rose-50 transition"><i class="fas fa-trash text-[10px]"></i></button>`;
+                
+                if(d.menu.startsWith('produk-')) {
+                    info = `<div class="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-[8px] font-bold text-slate-500 italic">
+                        <span>Pabrik G: ${formatRp(d.harga_pabrik_grosir)}</span>
+                        <span>Jual G: ${formatRp(d.harga_grosir)}</span>
+                        <span>Pabrik E: ${formatRp(d.harga_pabrik_ecer)}</span>
+                        <span>Jual E: ${formatRp(d.harga_ecer)}</span>
+                    </div>`;
+                } else if(d.menu === 'input-penjualan') {
+                    info = `Tanggal: ${d.tanggal} | Laba: ${formatRp(d.laba)}`;
+                    actionBtn = `<button onclick="generateResi('${d.id}')" class="w-8 h-8 rounded-full bg-green-50 text-green-600"><i class="fas fa-print text-[10px]"></i></button>` + actionBtn;
+                } else if(d.menu === 'laporan-keuangan') {
+                    info = `Pengeluaran: ${formatRp(d.pengeluaran)} | Ket: ${d.keterangan}`;
+                }
+                
+                ct.innerHTML += `<div class="bg-white p-5 rounded-[2.5rem] border-2 border-slate-100 flex items-center justify-between shadow-sm animate-pop">
+                    <div class="flex-1">
+                        <p class="font-black text-[10px] uppercase">${d.nama_produk || d.nama_produk_asli || d.tanggal}</p>
+                        <p class="text-[9px] opacity-60 font-bold uppercase">${d.nama_pembeli || ''}</p>
+                        ${info}
+                    </div>
+                    <div class="flex gap-2 ml-4">${actionBtn}</div>
+                </div>`;
+            });
+        }
+
+        function renderLaporanBulanan() {
+            const ct = document.getElementById('table-container');
+            let bulanan = {};
+            dataStore.forEach(p => {
+                const key = (p.tanggal || "").substring(0, 7);
+                if(key) {
+                    if(!bulanan[key]) bulanan[key] = { keluar: 0, laba: 0 };
+                    bulanan[key].keluar += parseInt(p.pengeluaran || 0);
+                    bulanan[key].laba += parseInt(p.laba || 0);
+                }
+            });
+            let h = `<div class="bg-white rounded-3xl p-6 border-2 border-slate-100 shadow-sm"><table class="w-full text-left text-[10px]"><thead><tr class="border-b uppercase opacity-50 font-black"><th class="pb-3">Bulan Tahun</th><th class="pb-3 text-right">Total Saldo (Laba - Keluar)</th></tr></thead><tbody>`;
+            Object.keys(bulanan).sort().reverse().forEach(mo => {
+                h += `<tr class="border-b last:border-0"><td class="py-3 font-bold">${mo}</td><td class="py-3 text-right font-black text-green-600">${formatRp(bulanan[mo].laba - bulanan[mo].keluar)}</td></tr>`;
+            });
+            ct.innerHTML = h + `</tbody></table></div>`;
+        }
+
+        function showSection(id) {
+            currentMenu = id;
+            document.querySelectorAll('main > div').forEach(s => s.classList.add('hidden'));
+            const fabShow = ['produk-botol', 'produk-toples', 'produk-plastik', 'produk-lain', 'laporan-keuangan', 'input-penjualan'];
+            document.getElementById('top-fab').classList.toggle('hidden', !fabShow.includes(id));
+            if(id==='dashboard') { document.getElementById('section-dashboard').classList.remove('hidden'); updateDashboard(); }
+            else { document.getElementById('section-template').classList.remove('hidden'); document.getElementById('title-section').innerText = id.replace('-',' ').toUpperCase(); filterList(); }
+            closeSidebar();
+        }
+
+        function editData(id) { const d = dataStore.find(x => x.id === id); document.getElementById('edit-id').value = id; generateForm(currentMenu, d); openModal('modal-db'); }
+        async function deleteData(id) { if(confirm("Hapus data ini secara permanen?")) { await db.collection("toko2cahaya_data").doc(id).delete(); } }
+        function handleFabClick() { document.getElementById('edit-id').value = ''; generateForm(currentMenu); openModal('modal-db'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function toggleSidebar(e) { e.stopPropagation(); document.getElementById('sidebar').classList.toggle('-translate-x-full'); }
+        function closeSidebar() { document.getElementById('sidebar').classList.add('-translate-x-full'); }
+        function toggleDropdown(btn, e) { e.stopPropagation(); btn.parentElement.classList.toggle('dropdown-active'); }
+        function handleGlobalClick(e) { if (!e.target.closest('#sidebar')) closeSidebar(); }
+        function exportDataToExcel() { 
+            const fil = dataStore.filter(d => d.menu === currentMenu);
+            const ws = XLSX.utils.json_to_sheet(fil);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Database");
+            XLSX.writeFile(wb, `Laporan_${currentMenu}_Lengkap.xlsx`);
+        }
+    </script>
+</body>
+</html>
